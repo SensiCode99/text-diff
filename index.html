@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Text Diff — SensiCode99 Tools</title>
+<style>
+:root{--bg:#0b0f17;--panel:#121828;--panel2:#0f1422;--border:#232b42;--text:#e7eaf3;--muted:#8b93a7;--accent:#7c5cff;--accent2:#9d86ff;--good:#2fbf71;--bad:#ff5c7a;--mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.5}
+.wrap{max-width:1060px;margin:0 auto;padding:32px 20px 64px}
+a.back{color:var(--muted);text-decoration:none;font-size:14px}
+a.back:hover{color:var(--accent2)}
+h1{font-size:28px;margin:10px 0 4px}
+.sub{color:var(--muted);margin:0 0 24px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:18px}
+label{display:block;font-size:13px;color:var(--muted);margin:0 0 6px}
+textarea{width:100%;min-height:220px;background:var(--panel2);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:12px;font-family:var(--mono);font-size:13px;resize:vertical}
+textarea:focus{outline:none;border-color:var(--accent)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:16px 0}
+button{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:10px 18px;font-size:14px;font-weight:600;cursor:pointer}
+button:hover{filter:brightness(1.12)}
+button.ghost{background:transparent;border:1px solid var(--border);color:var(--text)}
+.summary{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px}
+.chip{border:1px solid var(--border);background:var(--panel2);border-radius:999px;padding:4px 13px;font-size:13px;font-family:var(--mono)}
+.chip.add{color:var(--good);border-color:var(--good)}
+.chip.del{color:var(--bad);border-color:var(--bad)}
+.chip.same{color:var(--muted)}
+.diff{background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:10px 0;font-family:var(--mono);font-size:13px;overflow-x:auto}
+.diff .line{padding:2px 14px;white-space:pre-wrap;word-break:break-word}
+.diff .add{background:rgba(47,191,113,.13);color:#9fe8c0}
+.diff .del{background:rgba(255,92,122,.12);color:#ffb3c1}
+.diff .same{color:var(--muted)}
+.diff .sign{display:inline-block;width:16px;user-select:none}
+.empty{color:var(--muted);padding:8px 14px;font-family:var(--mono);font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="../">← All tools</a>
+  <h1>🔀 Text Diff</h1>
+  <p class="sub">Compare two blocks of text line by line. Added lines in green, removed lines in red.</p>
+
+  <div class="grid">
+    <div class="panel">
+      <label for="inputA">Original text</label>
+      <textarea id="inputA" spellcheck="false" placeholder="Paste the original text…"></textarea>
+    </div>
+    <div class="panel">
+      <label for="inputB">New text</label>
+      <textarea id="inputB" spellcheck="false" placeholder="Paste the changed text…"></textarea>
+    </div>
+  </div>
+
+  <div class="row">
+    <button id="btnDiff">Compare</button>
+    <button id="btnSwap" class="ghost">⇅ Swap sides</button>
+    <button id="btnClear" class="ghost">Clear</button>
+  </div>
+
+  <div class="panel">
+    <div class="summary" id="summary"></div>
+    <div class="diff" id="diffOut"><div class="empty">Hit Compare to see the diff.</div></div>
+  </div>
+</div>
+
+<script>
+function diffLines(a, b) {
+  var A = a === '' ? [] : String(a).split('\n');
+  var B = b === '' ? [] : String(b).split('\n');
+  var m = A.length, n = B.length;
+  // LCS dynamic programming table
+  var dp = [];
+  var i, j;
+  for (i = 0; i <= m; i++) { dp.push(new Array(n + 1).fill(0)); }
+  for (i = m - 1; i >= 0; i--) {
+    for (j = n - 1; j >= 0; j--) {
+      dp[i][j] = A[i] === B[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  var ops = [];
+  i = 0; j = 0;
+  while (i < m && j < n) {
+    if (A[i] === B[j]) { ops.push({ type: 'same', text: A[i] }); i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) { ops.push({ type: 'del', text: A[i] }); i++; }
+    else { ops.push({ type: 'add', text: B[j] }); j++; }
+  }
+  while (i < m) { ops.push({ type: 'del', text: A[i] }); i++; }
+  while (j < n) { ops.push({ type: 'add', text: B[j] }); j++; }
+  var counts = { added: 0, removed: 0, unchanged: 0 };
+  ops.forEach(function (op) {
+    if (op.type === 'add') counts.added++;
+    else if (op.type === 'del') counts.removed++;
+    else counts.unchanged++;
+  });
+  return { ops: ops, counts: counts };
+}
+
+if (typeof document !== 'undefined') {
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  function compare() {
+    var res = diffLines($('inputA').value, $('inputB').value);
+    var sum = $('summary');
+    sum.innerHTML = '';
+    function chip(cls, text) {
+      var s = document.createElement('span');
+      s.className = 'chip ' + cls;
+      s.textContent = text;
+      sum.appendChild(s);
+    }
+    chip('add', '+ ' + res.counts.added + ' added');
+    chip('del', '− ' + res.counts.removed + ' removed');
+    chip('same', res.counts.unchanged + ' unchanged');
+    var out = $('diffOut');
+    if (res.ops.length === 0) { out.innerHTML = '<div class="empty">Both sides are empty.</div>'; return; }
+    out.innerHTML = res.ops.map(function (op) {
+      var sign = op.type === 'add' ? '+' : op.type === 'del' ? '−' : ' ';
+      return '<div class="line ' + op.type + '"><span class="sign">' + sign + '</span>' + esc(op.text) + '</div>';
+    }).join('');
+  }
+  $('btnDiff').addEventListener('click', compare);
+  $('btnSwap').addEventListener('click', function () {
+    var t = $('inputA').value;
+    $('inputA').value = $('inputB').value;
+    $('inputB').value = t;
+    compare();
+  });
+  $('btnClear').addEventListener('click', function () {
+    $('inputA').value = ''; $('inputB').value = '';
+    $('summary').innerHTML = '';
+    $('diffOut').innerHTML = '<div class="empty">Hit Compare to see the diff.</div>';
+  });
+}
+</script>
+</body>
+</html>
